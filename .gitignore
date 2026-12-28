@@ -1,0 +1,9 @@
+pob/
+luautf8/
+lualib/
+.venv/
+items/shop/
+items/log/
+items/grid.json
+dist/
+__pycache__/

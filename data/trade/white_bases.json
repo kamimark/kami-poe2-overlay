@@ -1,0 +1,307 @@
+{
+ "league": "Conquerors of Wraeclast",
+ "seen": {
+  "accessory.belt": [
+   "Fine Belt",
+   "Linen Belt",
+   "Long Belt",
+   "Mail Belt",
+   "Ornate Belt",
+   "Rawhide Belt",
+   "Utility Belt",
+   "Wide Belt"
+  ],
+  "accessory.ring": [
+   "Amethyst Ring",
+   "Emerald Ring",
+   "Gold Ring",
+   "Pearl Ring",
+   "Prismatic Ring",
+   "Ruby Ring",
+   "Sapphire Ring",
+   "Topaz Ring"
+  ],
+  "accessory.amulet": [
+   "Distorted Amulet",
+   "Pearlescent Amulet",
+   "Twisted Amulet"
+  ],
+  "armour": [
+   "Assassin Garb",
+   "Cinched Boots",
+   "Lavish Crown",
+   "Trapper Hood",
+   "Vile Robe"
+  ],
+  "weapon": [
+   "Ritual Dagger"
+  ]
+ },
+ "bases": {
+  "Stellar Amulet": {
+   "exalted": 0.78,
+   "listed": 6668,
+   "at": 1797959321,
+   "for": "Astramentis (0.6876 divine)"
+  },
+  "Gold Ring": {
+   "exalted": 0.78,
+   "listed": 4269,
+   "at": 1797959343,
+   "for": ""
+  },
+  "Sapphire Ring": {
+   "exalted": 0.24,
+   "listed": 8207,
+   "at": 1797959374,
+   "for": ""
+  },
+  "Pearl Ring": {
+   "exalted": 0.24,
+   "listed": 5972,
+   "at": 1797959410,
+   "for": ""
+  },
+  "Utility Belt": {
+   "exalted": 4.35,
+   "listed": 10000,
+   "at": 1797959447,
+   "for": "Mageblood (395 divine)"
+  },
+  "Heavy Belt": {
+   "exalted": 10.76,
+   "listed": 10000,
+   "at": 1797959482,
+   "for": "Headhunter (323 divine)"
+  },
+  "Fine Belt": {
+   "exalted": 1.0,
+   "listed": 1521,
+   "at": 1797959516,
+   "for": ""
+  },
+  "Linen Belt": {
+   "exalted": 0.78,
+   "listed": 3947,
+   "at": 1797959551,
+   "for": ""
+  },
+  "Long Belt": {
+   "exalted": 0.78,
+   "listed": 3797,
+   "at": 1797959586,
+   "for": ""
+  },
+  "Mail Belt": {
+   "exalted": 1.0,
+   "listed": 2205,
+   "at": 1797959620,
+   "for": ""
+  },
+  "Ornate Belt": {
+   "exalted": 0.78,
+   "listed": 3294,
+   "at": 1797960256,
+   "for": ""
+  },
+  "Rawhide Belt": {
+   "exalted": 0.78,
+   "listed": 4566,
+   "at": 1797960285,
+   "for": ""
+  },
+  "Wide Belt": {
+   "exalted": 0.78,
+   "listed": 4497,
+   "at": 1797960315,
+   "for": "The Gnashing Sash (999.7 divine)"
+  },
+  "Amethyst Ring": {
+   "exalted": 0.24,
+   "listed": 7626,
+   "at": 1797960356,
+   "for": ""
+  },
+  "Emerald Ring": {
+   "exalted": 0.24,
+   "listed": 3581,
+   "at": 1797960404,
+   "for": ""
+  },
+  "Prismatic Ring": {
+   "exalted": 0.78,
+   "listed": 7030,
+   "at": 1797960451,
+   "for": "The Taming (1.27 divine)"
+  },
+  "Ruby Ring": {
+   "exalted": 0.21,
+   "listed": 7432,
+   "at": 1797960499,
+   "for": ""
+  },
+  "Topaz Ring": {
+   "exalted": 0.24,
+   "listed": 5182,
+   "at": 1797960546,
+   "for": ""
+  },
+  "Distorted Amulet": {
+   "exalted": 0.78,
+   "listed": 10000,
+   "at": 1797960592,
+   "for": ""
+  },
+  "Pearlescent Amulet": {
+   "exalted": 1.0,
+   "listed": 3790,
+   "at": 1797960638,
+   "for": ""
+  },
+  "Twisted Amulet": {
+   "exalted": 0.78,
+   "listed": 10000,
+   "at": 1797960684,
+   "for": ""
+  },
+  "Assassin Garb": {
+   "exalted": 1.0,
+   "listed": 3078,
+   "at": 1797960729,
+   "for": ""
+  },
+  "Cinched Boots": {
+   "exalted": 0.24,
+   "listed": 997,
+   "at": 1797960774,
+   "for": ""
+  },
+  "Lavish Crown": {
+   "exalted": 0.78,
+   "listed": 628,
+   "at": 1797960817,
+   "for": "The Hallowed Monarch (1 divine)"
+  },
+  "Trapper Hood": {
+   "exalted": 0.78,
+   "listed": 890,
+   "at": 1797960861,
+   "for": ""
+  },
+  "Vile Robe": {
+   "exalted": 1.0,
+   "listed": 5221,
+   "at": 1797960904,
+   "for": ""
+  },
+  "Ritual Dagger": {
+   "exalted": 2.0,
+   "listed": 4405,
+   "at": 1797960946,
+   "for": ""
+  },
+  "Silk Robe": {
+   "exalted": 3.0,
+   "listed": 74,
+   "at": 1797971043,
+   "for": "Temporalis (2134 divine)"
+  },
+  "Runic Fork": {
+   "exalted": null,
+   "listed": 0,
+   "at": 1797971084,
+   "for": "Runeseeker's Call (345 divine)"
+  },
+  "Ring": {
+   "exalted": null,
+   "listed": 0,
+   "at": 1797971125,
+   "for": "Kalandra's Touch (59 divine)"
+  },
+  "Tethering Bands": {
+   "exalted": null,
+   "listed": 0,
+   "at": 1797971167,
+   "for": "The Master's Reach (19.9 divine)"
+  },
+  "Maji Platemail": {
+   "exalted": null,
+   "listed": 0,
+   "at": 1797971208,
+   "for": "Pragmatism (19 divine)"
+  },
+  "Tribal Mask": {
+   "exalted": 0.77,
+   "listed": 3122,
+   "at": 1797971250,
+   "for": "The Vertex (10 divine)"
+  },
+  "Cursed Blade": {
+   "exalted": null,
+   "listed": 0,
+   "at": 1797971290,
+   "for": "Makoto (7 divine)"
+  },
+  "Leather Vest": {
+   "exalted": null,
+   "listed": 2,
+   "at": 1797971331,
+   "for": "The Wanderer (6 divine)"
+  },
+  "Grand Regalia": {
+   "exalted": null,
+   "listed": 0,
+   "at": 1797971371,
+   "for": "Morior Invictus (5 divine)"
+  },
+  "Lamellar Mail": {
+   "exalted": 0.77,
+   "listed": 770,
+   "at": 1797971411,
+   "for": "The Fallen Formation (5 divine)"
+  },
+  "Winged Dagger": {
+   "exalted": null,
+   "listed": 0,
+   "at": 1797971450,
+   "for": "Belmund's Bane (4.91 divine)"
+  },
+  "Unset Ring": {
+   "exalted": 0.77,
+   "listed": 6073,
+   "at": 1797971490,
+   "for": "Bursting Decay (4 divine)"
+  },
+  "Chain Tiara": {
+   "exalted": 0.77,
+   "listed": 98,
+   "at": 1797971529,
+   "for": "Sandstorm Visage (4 divine)"
+  },
+  "Grand Manchettes": {
+   "exalted": null,
+   "listed": 0,
+   "at": 1797971567,
+   "for": "Sine Aequo (2.97 divine)"
+  },
+  "Commander Sword": {
+   "exalted": 0.77,
+   "listed": 425,
+   "at": 1797971606,
+   "for": "Benevolence (2.9 divine)"
+  },
+  "Ornate Gauntlets": {
+   "exalted": 0.77,
+   "listed": 846,
+   "at": 1797971644,
+   "for": "Death Articulated (1.45 divine)"
+  },
+  "Vampiric Longsword": {
+   "exalted": 15.5,
+   "listed": 72,
+   "at": 1797971681,
+   "for": "Agnar (1.05 divine)"
+  }
+ },
+ "done": 1797971681
+}
