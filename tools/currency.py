@@ -68,6 +68,14 @@ def reward(line, table):
     return (count, name, count * table["prices"][name]) if fit(name) >= 0.87 and count else None
 
 
+def stack(text, table):
+    """Exalted for the stack whose copied text this is, or None."""
+    name = next((l.strip() for l in text.split("--------")[0].splitlines() if l.strip() and ":" not in l), "")
+    size = re.search(r"^Stack Size:\s*([\d.,\s]+)/", text, re.M)
+    each = table["prices"].get(name)
+    return each and each * (int(re.sub(r"\D", "", size[1])) if size else 1)
+
+
 def label(exalted, table):
     """"2.5 div", "14 ex", "0.3 ex", as short as it gets."""
     if exalted >= table["divine"]:

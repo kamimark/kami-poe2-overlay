@@ -6,6 +6,7 @@
   .venv/bin/python tools/shop_drive.py stash           # stash tab open: that tab -> added to the plan
   .venv/bin/python tools/shop_drive.py folder          # stash or shop folder open and unfolded: all of its tabs
   .venv/bin/python tools/shop_drive.py inventory       # inventory open: a fast look at what is for the vendor
+  .venv/bin/python tools/shop_drive.py ritual          # the Ritual's Favours open: what each reward is worth and costs
   .venv/bin/python tools/shop_drive.py look shot.png   # print what it recognises in a screenshot
 
 Setting a price: hover, copy, right-click (the game's price dialog; locked items open none), read the dialog, set the
@@ -13,7 +14,7 @@ amount, read it again, and only if amount and currency are right press List Item
 note. Any mismatch stops the run. Keys and clicks go out only while the game is the active window.
 Esc ends every run that holds the mouse and keyboard.
 """
-import base64, io, json, re, signal, sys, tempfile, time
+import base64, io, json, os, re, signal, sys, tempfile, time
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +40,9 @@ REF = {"grid": (-897.1, 227.7), "stash": (-971.0, 227.7), "cell": 72.0, "tabs": 
 # from there, y. The cells are a little smaller. Measured at render 3440x1440.
 # A second row of tabs pushes the grid down: in Ange's shop always, in the stash inside a folder.
 MOUSE = {"bag_mouse": (-864.7, 786.8), "stash_mouse": (22.5, 167.5), "low_mouse": (22.5, 215.5)}
+# The rewards of a Ritual ("Favours") lie in the middle, x from the centre: known for mouse and keyboard only. Measured at render 3440x1440.
+RITUAL = (-872, 355)
+RITUAL_ROWS = 10
 MOUSE_GRIDS = ("stash_mouse", "low_mouse")
 MOUSE_TITLE = (340, 78, 550, 110)  # "Stash" or "Merchant", dark on gold, from the left edge
 MOUSE_ROW = (24, 864, 204, 210)    # the second row of tabs, x and y, below the names
@@ -114,6 +118,8 @@ class Geometry:
 
     def corner(self, place):
         """(x, y, cell) of the place's item grid on screen."""
+        if place == "ritual":
+            return *self.at(*RITUAL), MOUSE_CELL["bag_mouse"] * self.k
         if place in MOUSE:
             x, y = MOUSE[place]
             return (self.right if x < 0 else self.left) + x * self.k, self.top + y * self.k, MOUSE_CELL[place] * self.k
@@ -412,13 +418,13 @@ class Shop:
         self.park()
         self.a = self.look()
         # an open chat box swallows everything. With mouse and keyboard the inventory lies where the controller's chat is
-        if self.place not in MOUSE and chat_open(self.a, self.geo):
+        if self.place not in MOUSE and place != "ritual" and chat_open(self.a, self.geo):
             self.escape()
             time.sleep(0.6)
             self.a = self.look()
             if chat_open(self.a, self.geo):
                 raise Stop("Close the chat box in the game, then try again")
-        if dialog(self.a, self.geo):  # left open by a run that was stopped
+        if place != "ritual" and dialog(self.a, self.geo):  # left open by a run that was stopped
             close_dialog(self)
         if place != "shop":
             return
@@ -483,7 +489,7 @@ class Shop:
         """Cursor onto the wooden strip under the grid: no tooltip."""
         place = getattr(self, "place", "grid")
         x, y, s = self.geo.corner(place)
-        x, y = x + 6 * s, y + (BAG_ROWS + .7 if place in BAGS else 12.8) * s
+        x, y = x + 6 * s, y + (BAG_ROWS + .7 if place in BAGS else RITUAL_ROWS + .55 if place == "ritual" else 12.8) * s
         self.hands.move(x - 3, y)
         time.sleep(0.05)
         self.hands.move(x, y)
@@ -965,11 +971,11 @@ def bag_place(a, geo):
     return found[0] if found else None
 
 
-def bag_view(a, grid):
-    """The inventory cut out of the picture as a grid of its own at (0, 0). The rows it lacks are white: neither empty nor items."""
+def bag_view(a, grid, rows=BAG_ROWS):
+    """The inventory (or another grid with fewer than N rows) cut out of the picture as a grid of its own at (0, 0). The rows it lacks are white: neither empty nor items."""
     x, y, s, n = grid
     out = np.full((round(n * s) + 2, round(n * s) + 2, 3), 255, np.int16)
-    part = a[y:y + round(BAG_ROWS * s) + 1, x:x + out.shape[1]]
+    part = a[y:y + round(rows * s) + 1, x:x + out.shape[1]]
     out[:part.shape[0], :part.shape[1]] = part
     return out
 
@@ -1025,17 +1031,18 @@ def follows(shop, grid, real):
     return False
 
 
-def bag_items(shop, grid):
-    """[(text, cells, looks)] of the inventory. One look, one pass; a tooltip hides cells, so it looks again until nothing is new."""
-    local, everywhere = (0, 0, grid[2], N), {(c, r) for c in range(N) for r in range(BAG_ROWS)}
+def bag_items(shop, grid, rows=BAG_ROWS, find=bag_grid, name="inventory", seen=lambda text, cell: None):
+    """[(text, cells, looks)] of the inventory. One look, one pass; a tooltip hides cells, so it looks again until nothing is new.
+    The rewards of a Ritual are read the same way: `rows` and `find` are its own, and `seen` is called with the cursor on each item."""
+    local, everywhere = (0, 0, grid[2], N), {(c, r) for c in range(N) for r in range(rows)}
     out, views, covered, tries, last = [], [], set(), {}, None
     for again in range(4):
         if again:
             shop.park()
             shop.a = shop.look()
-            if not bag_grid(shop.a, shop.geo) and len(covered) < 20:  # a full one shows few lines
-                raise Stop("The inventory is no longer open: stopped")
-        view = bag_view(shop.a, grid)
+            if not find(shop.a, shop.geo) and len(covered) < 20:  # a full one shows few lines
+                raise Stop(f"The {name} is no longer open: stopped")
+        view = bag_view(shop.a, grid, rows)
         views.append(view.astype(np.uint8))
         empty = {q for q in empty_cells(view, local) if q in everywhere}
         real = {q for q in everywhere - empty if item_background(view, local, *q)}
@@ -1069,6 +1076,7 @@ def bag_items(shop, grid):
             last = text
             covered.update(where)
             out.append((text, where))
+            seen(text, (c, r))
             shop.progress(f"{len(out)} items", len(covered) / max(1, len(real | covered)))
     return [(text, where, clean_looks(views, local, where)) for text, where in out]
 
@@ -1112,6 +1120,105 @@ def inventory(say):
     say(f"{len(items)} items in {time.monotonic() - begun:.1f} s ({time.monotonic() - start:.1f} s in all): "
         f"{sum(e['verdict'] == 'VENDOR' for e in items)} to vendor or salvage, the rest can go to the Trash tabs"
         if items else "The inventory is empty")
+
+
+# ---------- the Ritual's rewards ----------
+
+def ritual_grid(a, geo):
+    """Grid of the open Favours window, or None."""
+    found = fit_grid(a, geo, "ritual", rows=RITUAL_ROWS)
+    return found[1] if found else None
+
+
+def ritual_covered(a, grid):
+    """Does another window lie over the Favours? Compared above the grid, at the bar with the tribute, where nothing is drawn."""
+    x, y, s, _ = grid
+    y0, w, h = round(y - 1.5 * s), round(6 * s), round(1.3 * s)
+    return game.covered(WINDOW_ID, (x, y0, w, h), a[y0:y0 + h, x:x + w])
+
+
+def tribute(a, geo, grid, cell, name):
+    """What the item under the cursor costs, from the end of its tooltip ("Cost: 1,800x Tribute"); the copied text does not
+    say. None when it can't be read, or when the tooltip is not (yet) that of `name`."""
+    k, x = geo.k, cell_box(grid, *cell)[0]
+    box = int(max(geo.left, x - 780 * k)), int(geo.top), int(min(geo.right, x + 900 * k)), int(geo.top + 1440 * k)
+    found = words(a, box)
+    cost = next((w for w in found if re.match(r"\W*COST\b", w[0], re.I)), None)
+    if not cost or not any(same_name(w[0], name) for w in found):
+        return None
+    x, y = cost[1:]
+    text = line(a, (int(max(geo.left, x - 130 * k)), int(y + 16 * k), int(x + 130 * k), int(y + 48 * k)))
+    m = re.match(r"\W*(\d{1,3}(?:[,.]\d{3})*)\s*[xX×]", text)  # a whole number or none: "1,1;55x" must not pass for 55
+    return int(re.sub(r"\D", "", m[1])) or None if m else None
+
+
+def ritual(say):
+    """Read the rewards of the Ritual on screen, with their cost, into the plan. Stackable ones (omens) have their price at once,
+    from poe.ninja; the others are looked up on the trade site, before everything else."""
+    from concurrent.futures import ThreadPoolExecutor
+    import currency
+    os.environ["OMP_THREAD_LIMIT"] = "1"  # several tesseracts at once: one core each
+    shop = Shop(say, "ritual")
+    grid = ritual_grid(shop.a, shop.geo)
+    if not grid:
+        raise Stop(f"The Ritual's rewards (Favours) are not on screen, or in the controller's layout, which this can't read yet "
+                   f"(screenshot kept in {keep_shot()})")
+    played = league()
+    with ThreadPoolExecutor(5) as pool:
+        table, costs = pool.submit(currency.prices, played), {}
+
+        def seen(text, cell, wait=0.12):
+            time.sleep(wait)  # the tooltip fades in
+            costs[cell] = pool.submit(tribute, grab(shop.geo), shop.geo, grid, cell, sp.parse(text)["name"])
+        shop.stage = (1, "")
+        shop.progress("0 items", 0)
+        found = bag_items(shop, grid, RITUAL_ROWS, ritual_grid, "Ritual's window", seen)
+        tell(2)
+        for text, where, _ in found:  # its tooltip came late: once more, slower
+            cell = next(q for q in costs if q in where)
+            if not costs[cell].result():
+                shop.hands.move(*shop.centre(grid, *cell))
+                seen(text, cell, 0.5)
+        shop.park()
+        if not found:
+            raise Stop("No rewards read in the Ritual's window")
+        table, costs = table.result(), {cell: cost.result() for cell, cost in costs.items()}
+    fresh = []
+    for text, where, looks in found:
+        e = {**entry("ritual", 0, where, text, looks), "tribute": next((v for q, v in costs.items() if q in where), None)}
+        if "Rarity: Currency" in text and table and (hit := currency.stack(text, table)):
+            e.update(verdict="PRICE", value=hit, why="price from poe.ninja")
+        fresh.append(e)
+    plan = sp.load(sp.PLAN, None) or {"items": []}
+    plan.update(league=played, items=fresh + [e for e in plan["items"] if e.get("place") != "ritual"])
+    sp.save(sp.PLAN, plan)
+    unread = sum(not e["tribute"] for e in fresh)
+    say(f"{len(fresh)} rewards of the Ritual read" + (f", the cost of {unread} could not be read" if unread else ""))
+
+
+def per_tribute(e):
+    """Exalted for 100 tribute, or None while the price or the cost is not known."""
+    return 100 * e["value"] / e["tribute"] if e.get("tribute") and e["value"] is not None else None
+
+
+def ritual_tags(items):
+    """[(cells, colour, label)] for the rewards: green is the most value for the tribute."""
+    best = max((v for e in items if (v := per_tribute(e))), default=None)
+    out = []
+    for e in items:
+        if mark := GEAR.mark(e["text"]):
+            out.append((e["cells"], BUILD, mark[0] + (f", {worth(e['value'])}" if e["value"] is not None else "")))
+        elif e["value"] is not None:
+            out.append((e["cells"], "#4ade80" if best and per_tribute(e) == best else "#fbbf24", worth(e["value"])))
+        else:
+            out.append((e["cells"], "#a8a29e", "?" if e["verdict"] else "…"))
+    return out
+
+
+def worth(value):
+    import currency
+    rate = (sp.load(currency.STORE, None) or {}).get("divine")
+    return currency.label(value, {"divine": rate or float("inf")})
 
 
 HISTORY = 20     # this many rares of a class must have been priced before their history counts
@@ -1295,7 +1402,7 @@ def price(say, one=False):
     shop = Shop(say)
     waiting = {}
     # stash items may have been listed since: matched by text too, after the shop's own entries
-    for e in sorted(plan["items"], key=lambda e: e.get("place") == "stash"):
+    for e in sorted((e for e in plan["items"] if e.get("place") != "ritual"), key=lambda e: e.get("place") == "stash"):
         waiting.setdefault(sp.key_of(e["text"]), []).append(e)
     done = locked = in_a_row = 0
     total = sum(e["todo"] for e in plan["items"])
@@ -1634,7 +1741,7 @@ def main():
         print(f"fast screenshots not available ({e})", flush=True)
     cmd = sys.argv[1:2]
     try:
-        if cmd and cmd[0] in ("read", "price", "stash", "folder", "inventory"):  # they hold the mouse and keyboard: Esc ends them
+        if cmd and cmd[0] in ("read", "price", "stash", "folder", "inventory", "ritual"):  # they hold the mouse and keyboard: Esc ends them
             signal.signal(desk.STOP, on_escape)
             desk.on_end(lambda *_: sys.exit(143))  # so that the key is given back below
             ESC = game.EscStop(insist).arm()
@@ -1650,6 +1757,8 @@ def main():
             folder(say)
         elif cmd == ["inventory"]:
             inventory(say)
+        elif cmd == ["ritual"]:
+            ritual(say)
         elif cmd == ["look"]:
             look(sys.argv[2], json.loads(sys.argv[3]) if len(sys.argv) > 3 else [1680, 0, 3440, 1440])
         else:
