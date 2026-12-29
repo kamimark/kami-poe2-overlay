@@ -94,8 +94,11 @@ def note_of(text):
 def key_of(text):
     """The item without its listing price and without what changes with the character (unmet requirements)."""
     lines = [l.strip() for l in text.replace("\r", "").split("\n")]
-    return "\n".join(l.replace(" (unmet)", "") for l in lines
-                     if l and not l.startswith("Note:") and not l.startswith("You cannot use this item"))
+    lines = [l.replace(" (unmet)", "") for l in lines
+             if l and not l.startswith("Note:") and not l.startswith("You cannot use this item")]
+    while lines and lines[-1] == "--------":  # the line above the price: an item without one does not have it
+        lines.pop()
+    return "\n".join(lines)
 
 
 def parse(text):
