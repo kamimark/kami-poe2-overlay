@@ -750,6 +750,11 @@ def run(say=print):
     plan = load(PLAN, None)
     if not plan:
         sys.exit("nothing read yet")
+    if (there := ts.seen_leagues()) and plan["league"] not in there:  # its league is over: what it says about prices is worth nothing now
+        plan["league"] = ts.league_played()
+        for e in plan["items"]:
+            if e["why"] != "set by hand":
+                e.update(verdict=None, value=None, why="", todo=False, amount=None, currency=None)
     cache = load(CACHE, {})
     rate = plan["rates"] = rates(plan["league"])
     save(PLAN, plan)
@@ -870,8 +875,7 @@ def main():
     if sys.argv[1:2] == ["search"]:
         run()
     elif sys.argv[1:2] == ["item"]:
-        from game_state import GameState
-        league = GameState().poll()["league"] or ts.leagues()[0]
+        league = ts.league_played()
         rate, trade = rates(league), Trade(league)
         for text in Path(sys.argv[2]).read_text().split("====="):
             item = parse(text)

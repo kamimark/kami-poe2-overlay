@@ -621,8 +621,7 @@ def read(say, shop=None, step=1):
 
 
 def league():
-    from game_state import GameState
-    return GameState().poll()["league"] or sp.ts.leagues()[0]
+    return sp.ts.league_played()
 
 
 

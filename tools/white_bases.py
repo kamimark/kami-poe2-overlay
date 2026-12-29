@@ -48,8 +48,7 @@ def white(**more):
 
 
 def main():
-    from game_state import GameState
-    league = GameState().poll()["league"] or sp.ts.leagues()[0]
+    league = sp.ts.league_played()
     data = sp.load(OUT, {})
     if "--fresh" in sys.argv or data.get("league") != league:
         data = {"league": league, "seen": {}, "bases": {}}

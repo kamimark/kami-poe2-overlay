@@ -31,6 +31,7 @@ PRICING = ROOT / "items" / "shop" / "hits.json"    # shop_price.py's requests an
 PLANNER = desk.game_documents() / "BuildPlanner"
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) poe2-trade-tool", "Content-Type": "application/json"}
 SITE = "https://www.pathofexile.com"
+LEAGUES = ROOT / "items" / "shop" / "leagues.json"  # the last answer to seen_leagues()
 
 SLOTS = [("Weapon1", "Weapon"), ("Offhand1", "Off-hand"), ("Weapon2", "Weapon swap"), ("Helm1", "Helmet"),
          ("BodyArmour1", "Body armour"), ("Gloves1", "Gloves"), ("Boots1", "Boots"), ("Amulet1", "Amulet"),
@@ -80,13 +81,31 @@ WEAPON_STATS = {"#% increased Critical Hit Chance": "explicit.stat_2375316951"}
 BASES = json.loads((DATA / "base_class.json").read_text())
 
 
-def leagues():
+def seen_leagues():
+    """The leagues the trade site has, or had when it last answered: it often refuses for minutes after many searches. [] if it never did."""
     try:
         req = urllib.request.Request(SITE + "/api/trade2/data/leagues", headers=UA)
-        res = json.load(urllib.request.urlopen(req, timeout=10))["result"]
+        res = [l["id"] for l in json.load(urllib.request.urlopen(req, timeout=10))["result"]]
+        LEAGUES.parent.mkdir(parents=True, exist_ok=True)
+        LEAGUES.write_text(json.dumps(res))
+        return res
     except Exception:
-        res = json.loads((DATA / "leagues.json").read_text())["result"]
-    return [l["id"] for l in res]
+        pass
+    try:
+        return json.loads(LEAGUES.read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def leagues():
+    return seen_leagues() or [l["id"] for l in json.loads((DATA / "leagues.json").read_text())["result"]]
+
+
+def league_played():
+    """The league of the last trade whisper, if it still runs: the whisper may be from a league long over. Else the current one."""
+    from game_state import GameState
+    said, known = GameState().poll()["league"], leagues()
+    return said if said in known else known[0]
 
 
 # ---------- build planner files ----------
