@@ -26,6 +26,8 @@ from desk import game  # noqa: E402
 LASTS = 180
 ROW = (-317, 85)  # first button of the stash's row, as in shop_drive.REF; Ange's shop has it SHOP_SHIFT further right
 BELOW = 5.38      # the inventory's buttons, in cells below the grid's top; left and right of the gold
+MOUSE_ROW = (.7, 12.85)  # the stash's row with mouse and keyboard: under the grid, in cells from its corner
+MOUSE_GOLD = 2.1  # with mouse and keyboard the gold is on the left: both buttons go right of it, this many cells from the grid's left
 HIGH = 32
 SCAN, SHOW, SHOWN = "#c8a45c", "#8a8580", "#22c55e"
 
@@ -140,13 +142,19 @@ class Tab:
         plan, n = sp.load(sp.PLAN, None) or {"items": []}, self.grid[3]
         real = {(c, r) for r in range(n) for c in range(n) if drive.item_background(a, self.grid, c, r)}
         hidden = set(drive.occupied(a, self.grid)) - real
-        self.mine = drive.best_tab(plan["items"], real, hidden, self.place, drive.head_code(a, geo, self.grid), plan.get("heads", {})) or []
+        if drive.is_mouse(geo, self.grid):
+            self.mine = drive.tab_by_items(plan["items"], a, self.grid) or []
+        else:
+            self.mine = drive.best_tab(plan["items"], real, hidden, self.place, drive.head_code(a, geo, self.grid), plan.get("heads", {})) or []
         self.key = (self.place, self.mine[0]["tab"]) if self.mine else None
         self.left = sum(not e["verdict"] for e in self.mine)
         drive.GEAR.look([e["text"] for e in plan["items"]])
 
     def folder(self, a, geo):
         """(button text, colour) for the open folder, or None."""
+        if self.grid and drive.is_mouse(geo, self.grid):  # its list of tabs is another one
+            self.group = None
+            return None
         group = drive.open_group(a, geo)
         self.unseen = 0 if group else self.unseen + 1  # a tooltip may lie over the list for a moment
         self.group = group or (self.group if self.unseen < 4 else None)
@@ -189,6 +197,8 @@ class Screen:
         place = self.tab.place or (self.tab.group or ("stash",))[0]
         shift = drive.SHOP_SHIFT if place == "shop" else 0
         x, y = (int(v) for v in geo.at(ROW[0] + shift, ROW[1]))
+        if grid and drive.is_mouse(geo, grid):
+            x, y = (round(v + n * grid[2] * grid[3] / drive.N) for v, n in zip(grid, MOUSE_ROW))
         self.place(("tab", "folder", "prices"), row, x, y)
         self.draw_prices(a)
 
@@ -202,9 +212,13 @@ class Screen:
             self.bag = None
         items = (sp.load(drive.BAG, None) or {"items": []})["items"] if self.bag else []
         x, y = (self.bag[0], round(self.bag[1] + BELOW * self.bag[2])) if self.bag else (0, 0)
+        marks_x = x + round(8.25 * geo.cell)
+        if self.bag and drive.is_mouse(geo, self.bag):
+            x += round(MOUSE_GOLD * self.bag[2])
+            marks_x = x + face("Scan inventory", SCAN).width + 8
         self.place(("inventory",), [("inventory", "Scan inventory", SCAN)] if self.bag else [], x, y)
         self.place(("marks",), [("marks", f"Marks: {'on' if self.marks.on else 'off'}", SHOWN if self.marks.on else SHOW)] if items else [],
-                   x + round(8.25 * geo.cell), y)
+                   marks_x, y)
         self.draw_marks(a, items)
         return bool(grid or folder or self.bag)
 
@@ -288,11 +302,17 @@ class Screen:
 
 def anything(geo):
     """Is the inventory on screen? The stash and the shop never open without it, and looking at its place alone is cheap."""
-    x, y = (int(v) - 10 for v in geo.at(*drive.REF["bag"]))
-    here = copy.copy(geo)
-    here.cx, here.top = geo.cx - x, geo.top - y
-    a = game.area(x, y, round(drive.N * geo.cell) + 24, round((drive.BAG_ROWS + .8) * geo.cell) + 24)
-    return bool(drive.bag_grid(a.astype(np.int16), here))
+    for place in ("bag", "bag_mouse"):
+        x, y, cell = geo.corner(place)
+        x, y = int(x) - 10, int(y) - 10
+        here = copy.copy(geo)
+        here.cx, here.left, here.right, here.top = geo.cx - x, geo.left - x, geo.right - x, geo.top - y
+        w = min(round(drive.N * cell) + 24, geo.window[0] + geo.window[2] - x)
+        a = game.area(x, y, w, round((drive.BAG_ROWS + .8) * cell) + 24).astype(np.int16)
+        near = ("bag", "bag2") if place == "bag" else (place,)
+        if any(drive.fit_grid(a, here, p, least=3.5, rows=drive.BAG_ROWS) for p in near):
+            return True
+    return False
 
 
 def main():
