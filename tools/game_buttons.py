@@ -133,7 +133,7 @@ class Tab:
                 return
         if not found:
             return
-        self.grid, self.place, self.since, self.missed = found, drive.place_of(geo, found), time.monotonic(), 0
+        self.grid, self.place, self.since, self.missed = found, drive.place_of(geo, found, a), time.monotonic(), 0
         self.head = drive.header(a, geo, found)
         self.find(a, geo)
 
@@ -143,7 +143,7 @@ class Tab:
         real = {(c, r) for r in range(n) for c in range(n) if drive.item_background(a, self.grid, c, r)}
         hidden = set(drive.occupied(a, self.grid)) - real
         if drive.is_mouse(geo, self.grid):
-            self.mine = drive.tab_by_items(plan["items"], a, self.grid) or []
+            self.mine = drive.tab_by_items(plan["items"], a, self.grid, self.place) or []
         else:
             self.mine = drive.best_tab(plan["items"], real, hidden, self.place, drive.head_code(a, geo, self.grid), plan.get("heads", {})) or []
         self.key = (self.place, self.mine[0]["tab"]) if self.mine else None
