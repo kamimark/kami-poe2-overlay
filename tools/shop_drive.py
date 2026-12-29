@@ -35,6 +35,16 @@ REF = {"grid": (-897.1, 227.7), "stash": (-971.0, 227.7), "cell": 72.0, "tabs": 
        "bag": (257, 880), "bag2": (257, 935),  # corner of the inventory's grid, 12 x 5; the same on the atlas map
        "names": (-1168, -1030, 248, 1200), 
        "folder": (-680, -400, 78, 126)}  # stash: tab list text, and the title of an open tab's folder
+# With mouse and keyboard the inventory hangs on the right edge of the picture and the stash on the left one: x of the grid's corner
+# from there, y. The cells are a little smaller. Measured at render 3440x1440.
+# A second row of tabs pushes the grid down: in Ange's shop always, in the stash inside a folder.
+MOUSE = {"bag_mouse": (-864.7, 786.8), "stash_mouse": (22.5, 167.5), "low_mouse": (22.5, 215.5)}
+MOUSE_GRIDS = ("stash_mouse", "low_mouse")
+MOUSE_TITLE = (340, 78, 550, 110)  # "Stash" or "Merchant", dark on gold, from the left edge
+MOUSE_ROW = (24, 864, 204, 210)    # the second row of tabs, x and y, below the names
+MOUSE_CELL = {"bag_mouse": 70.2, "stash_mouse": 70.0, "low_mouse": 70.0}
+MOUSE_TABS = (0, 126, 780, 166)  # the bar with the tabs' names, from the left edge; below the open one is no gap
+BAGS = ("bag", "bag2", "bag_mouse")
 SHOP_SHIFT = 72  # everything in the panel of Ange's shop is one cell further right than in the stash
 FOLD_ICON = (-1209, -1178)  # x of the picture left of a folder's name
 ROW = {"first": 52.7, "step": 60.9, "x": (-1130, -1010), "arrow": (-996, -983), "edge": (-1232.5, -1226.5)}  # tabs under an unfolded stash folder
@@ -95,11 +105,19 @@ class Geometry:
         fit = min(ww / rw, wh / rh)  # gamescope scales the render to fit the window, centred
         self.k = rh / 1440 * fit
         self.cx, self.top = wx + ww / 2, wy + (wh - rh * fit) / 2
+        self.left, self.right = self.cx - rw * fit / 2, self.cx + rw * fit / 2
         self.cell = REF["cell"] * self.k
         self.dialog = 0  # see dialog()
 
     def at(self, x, y):
         return self.cx + x * self.k, self.top + y * self.k
+
+    def corner(self, place):
+        """(x, y, cell) of the place's item grid on screen."""
+        if place in MOUSE:
+            x, y = MOUSE[place]
+            return (self.right if x < 0 else self.left) + x * self.k, self.top + y * self.k, MOUSE_CELL[place] * self.k
+        return *self.at(*REF[place]), self.cell
 
     def box(self, name):
         return self.box_of(REF[name])
@@ -205,7 +223,8 @@ def shop_grid(a, geo, place=None):
         return known[1]
     found = {p: g for p in ("grid", "stash") if (g := fit_grid(a, geo, p))}
     if not found:
-        return None
+        mouse = [f for p in MOUSE_GRIDS if place != "grid" and (f := fit_grid(a, geo, p))]
+        return max(mouse)[1] if mouse else None
     # a full tab fits one cell further, too: only the true place has cells in its outer column, the other has the frame there
     outer = {p: outer_column(a, geo, p) for p in ("grid", "stash")}
     best = max(outer, key=outer.get)
@@ -225,11 +244,39 @@ def outer_column(a, geo, place):
                      / (at(o + (np.arange(N)[:, None] + (.25, .4, .6, .75)).ravel() * s).mean() + .5)) for o in range(10))
 
 
+def is_mouse(geo, grid):
+    """Is this a grid of the layout for mouse and keyboard? Its cells have a size of their own (a quad tab's are half as big)."""
+    return abs(grid[2] * grid[3] / N - geo.cell) > 0.9 * geo.k
+
+
+def mouse_place(geo, grid):
+    """Which of MOUSE_GRIDS this grid is."""
+    return min(MOUSE_GRIDS, key=lambda p: abs(geo.corner(p)[1] - grid[1]))
+
+
+def mouse_title(a, geo):
+    """"shop", "stash" or "" by the title of the window on the left."""
+    from PIL import Image
+    x0, y0, x1, y1 = (int(v * geo.k) for v in MOUSE_TITLE)
+    x, y = int(geo.left), int(geo.top)
+    img = Image.fromarray(a[y + y0:y + y1, x + x0:x + x1].mean(axis=2).clip(0, 255).astype(np.uint8))
+    text = tesseract(img, "--psm", "7").upper()
+    return "shop" if "RCHAN" in text else "stash" if "TASH" in text else ""
+
+
+def mouse_tabs(a, geo):
+    """shop_tabs() for mouse and keyboard, where they lie side by side."""
+    x0, x1, y0, y1 = (int(v * geo.k) for v in MOUSE_ROW)
+    x0, x1, y0, y1 = x0 + int(geo.left), x1 + int(geo.left), y0 + int(geo.top), y1 + int(geo.top)
+    r, g, b = (np.median(a[y0:y1, x0:x1, i], axis=0) for i in range(3))
+    green = (g > r + 3) & (g > b + 14) & (g > 35)
+    return [(x0 + (s + e) // 2, (y0 + y1) // 2, float(np.median(g[s:e][green[s:e]]))) for s, e in runs(green, 30 * geo.k)]
+
+
 def fit_grid(a, geo, place, reach=5, least=5, rows=N):
     """(quality, grid) near the place's computed corner, or None. A real grid scores 10-20, a folder view under 3.
     It lies within a pixel or so of that corner; looking farther found it 20 pixels off in a full tab."""
-    s = geo.cell
-    gx, gy = geo.at(*REF[place])
+    gx, gy, s = geo.corner(place)
     X, Y, L = int(gx) - reach, int(gy) - reach, int(N * s) + 2 * reach + 2
     sub = a[Y:Y + int(rows * s) + 2 * reach + 2, X:X + L].mean(axis=2, dtype=np.float32)
     # edge strength per column / row; the median, because items hide much of the lines in a full tab. Every third
@@ -243,6 +290,8 @@ def fit_grid(a, geo, place, reach=5, least=5, rows=N):
 
     def fit(e, n):
         end, lines, between = len(e) - 1, every[:, :n + 1], middle[:, :4 * n]
+        if place in MOUSE_GRIDS:  # the frame in the tab's colour lies on the outer lines, and is a few pixels wide
+            lines = lines[:, 1:-1]
         on = (e[np.minimum(lines - 1, end)] + e[np.minimum(lines, end)]).mean(axis=1) / 2
         q = on / (e[np.minimum(between, end)].mean(axis=1) + 0.3)
         return float(q.max()), int(len(q) - 1 - q[::-1].argmax())
@@ -353,9 +402,17 @@ class Shop:
         self.hands.nudge()
         self.clip = game.Clip()
         self.prev = self.clip.read()
+        if place == "bag":
+            self.place = bag_place(grab(self.geo), self.geo) or place
+        elif place == "stash" and (grid := shop_grid(grab(self.geo), self.geo)):
+            self.place = mouse_place(self.geo, grid) if is_mouse(self.geo, grid) else place
+        elif place == "shop" and (grid := shop_grid(grab(self.geo), self.geo)) and is_mouse(self.geo, grid):
+            raise Stop("With mouse and keyboard, only Scan tab works in Ange's shop: reading all of it and setting prices need the "
+                       "controller's layout")
         self.park()
         self.a = self.look()
-        if chat_open(self.a, self.geo):  # an open chat box swallows everything
+        # an open chat box swallows everything. With mouse and keyboard the inventory lies where the controller's chat is
+        if self.place not in MOUSE and chat_open(self.a, self.geo):
             self.escape()
             time.sleep(0.6)
             self.a = self.look()
@@ -425,7 +482,8 @@ class Shop:
     def park(self):
         """Cursor onto the wooden strip under the grid: no tooltip."""
         place = getattr(self, "place", "grid")
-        x, y = self.geo.at(REF[place][0] + 6 * 72, REF[place][1] + (BAG_ROWS + .7 if place == "bag" else 12.8) * 72)
+        x, y, s = self.geo.corner(place)
+        x, y = x + 6 * s, y + (BAG_ROWS + .7 if place in BAGS else 12.8) * s
         self.hands.move(x - 3, y)
         time.sleep(0.05)
         self.hands.move(x, y)
@@ -503,14 +561,17 @@ class Shop:
         """Yield (text, cells) for each item of the open tab, one by one, with the cursor on it.
         In controller mode one tooltip always stays on screen, over part of the grid, and it only moves when the
         cursor goes to another item. So the tab is looked at with the cursor on the items nearest its corners before
-        anything is read, and again after reading until two looks show nothing new."""
+        anything is read, and again after reading until two looks show nothing new.
+        With the mouse there is no tooltip while the cursor is parked: such a look shows the whole tab, and one more after reading is
+        enough. Looks with a tooltip would only make empty cells pass for items."""
+        clean = getattr(self, "place", None) in MOUSE_GRIDS
         n, where_ = grid[3], f"tab {i + 1}" if i is not None else "stash"
         real, empty, covered, tries, pending, read = set(), set(), set(), {}, {}, []
         self.progress("looking it over")
         self.views = []  # the grid at every look, for the items' pictures
         self.survey(grid, real, empty)
         for corner in ((0, 0), (n - 1, n - 1), (n - 1, 0), (0, n - 1)):
-            if not real:
+            if clean or not real:
                 break
             c, r = min(real, key=lambda q: abs(q[0] - corner[0]) + abs(q[1] - corner[1]))
             self.hands.move(*self.centre(grid, c, r))
@@ -522,11 +583,20 @@ class Shop:
         if hasattr(self, "reading"):
             self.stage = self.reading
         self.progress("0 items", 0)
-        while misses < 2:
+        placed = {}  # text: cells of the last item with it
+
+        def alike(c, r):  # a twin has the last item's picture as well
+            occ, was = {(x, y) for x in range(n) for y in range(n)} - empty, placed.get(self.prev)
+            where = footprint(self.prev, c, r, occ, covered, real)
+            return bool(where and was) and np.corrcoef(looks_of(self.a, grid, where), looks_of(self.a, grid, was))[0, 1] > 0.8
+        self.alike = alike
+        while misses < (1 if clean else 2):
             if not first:
                 if not read:
                     break
-                if misses:  # the last item's tooltip did not hide anything: now the item farthest from it
+                if clean:
+                    self.park()
+                elif misses:  # the last item's tooltip did not hide anything: now the item farthest from it
                     c0, r0 = read[-1][0]
                     c, r = max((q for q, _ in read), key=lambda q: abs(q[0] - c0) + abs(q[1] - r0))
                     self.hands.move(*self.centre(grid, c, r))
@@ -549,7 +619,7 @@ class Shop:
                 if (c, r) in covered:
                     continue
                 tries[c, r] = tries.get((c, r), 0) + 1
-                fresh = self.copy_new(grid, c, r)
+                fresh = quick_copy(self, grid, c, r) if clean else self.copy_new(grid, c, r)
                 if not fresh:
                     self.guard()  # nothing copied: is this still the game?
                 if not fresh and not last and (c, r) not in pending:
@@ -571,6 +641,7 @@ class Shop:
                     continue
                 covered.update(where)
                 last = text
+                placed[text] = where
                 self.looks_now = clean_looks(self.views, grid, where)
                 read.append(((c, r), text))
                 self.progress(f"{len(read)} items", len(covered) / max(1, len(real | covered)))
@@ -621,8 +692,7 @@ def read(say, shop=None, step=1):
 
 
 def league():
-    from game_state import GameState
-    return GameState().poll()["league"] or sp.ts.leagues()[0]
+    return sp.ts.league_played()
 
 
 
@@ -684,8 +754,15 @@ def folder_name(a, geo):
 
 def shop_tab_open(a, geo):
     """Number of the tab of Ange's shop that is on screen, or None: a stash tab is, or nothing."""
-    grid, tab = shop_grid(a, geo), active_tab(shop_tabs(a, geo))
-    return tab if grid and place_of(geo, grid) == "shop" else None
+    grid = shop_grid(a, geo)
+    if not grid or (place := place_of(geo, grid, a)) == "stash":
+        return None
+    if not is_mouse(geo, grid):
+        return active_tab(shop_tabs(a, geo))
+    tab = active_tab(mouse_tabs(a, geo)) if place else None
+    if tab is None:  # it must not pass for a stash tab
+        raise Stop("Can't tell which tab this is: stopped" if place == "shop" else "Can't tell if this is the stash or Ange's shop: stopped")
+    return tab
 
 
 def merge_shop(old, fresh, tab):
@@ -712,8 +789,11 @@ def merge_shop(old, fresh, tab):
 
 def one_shop_tab(shop, tab):
     """Read the tab of Ange's shop on screen and put it in the plan."""
-    shop.place = "grid"
-    grid = shop_grid(shop.a, shop.geo, "grid")
+    if shop.place in MOUSE:
+        grid = shop_grid(shop.a, shop.geo)
+    else:
+        shop.place = "grid"
+        grid = shop_grid(shop.a, shop.geo, "grid")
     head = head_code(shop.a, shop.geo, grid)
     bare = len(empty_cells(shop.a, grid)) >= 0.95 * grid[3] ** 2
     shop.stage, shop.reading = (1, ""), (2, "")
@@ -738,7 +818,8 @@ def stash(say):
     if not grid:
         keep = keep_shot()
         raise Stop(f"No item grid on screen: open a normal or quad stash tab first (screenshot kept in {keep})")
-    head, inside = head_code(shop.a, shop.geo, grid), folder_name(shop.a, shop.geo)
+    head = head_code(shop.a, shop.geo, grid)
+    inside = "" if is_mouse(shop.geo, grid) else folder_name(shop.a, shop.geo)
     bare = len(empty_cells(shop.a, grid)) >= 0.95 * grid[3] ** 2
     shop.stage, shop.reading = (1, ""), (2, "")
     texts = [(text, where, shop.looks_now) for text, where in shop.items(None, grid)]
@@ -805,6 +886,8 @@ def folder(say):
     """Read every tab of the folder the user has open and unfolded, in the stash or in Ange's shop. It clicks the folder's
     tabs in the list and nothing else. Tabs whose thumbnail shows no item are skipped."""
     shop = Shop(say, "stash")
+    if shop.place in MOUSE:
+        raise Stop("With mouse and keyboard, whole folders can't be scanned yet: open its tabs and press Scan tab in each")
     place, rows, now, _ = open_group(shop.a, shop.geo) or (None, [], -1, 0)
     if not rows:
         raise Stop("Open the folder first and unfold it (the little arrow left of its name), so that its tabs are in the list")
@@ -864,10 +947,22 @@ def folder(say):
 
 # ---------- inventory ----------
 
+def find_bag(a, geo):
+    """(place, grid) of the open inventory, in the controller's or the mouse's layout, or None."""
+    found = [(*f, p) for p in BAGS if (f := fit_grid(a, geo, p, least=3.5, rows=BAG_ROWS))]
+    return max(found)[:0:-1] if found else None
+
+
 def bag_grid(a, geo):
     """Grid of the open inventory, or None."""
-    found = [f for p in ("bag", "bag2") if (f := fit_grid(a, geo, p, least=3.5, rows=BAG_ROWS))]
-    return max(found)[1] if found else None
+    found = find_bag(a, geo)
+    return found[1] if found else None
+
+
+def bag_place(a, geo):
+    """Which of BAGS the open inventory is, or None."""
+    found = find_bag(a, geo)
+    return found[0] if found else None
 
 
 def bag_view(a, grid):
@@ -991,6 +1086,7 @@ def inventory(say):
         shop.guard()
         shop.hands.press("i")
         time.sleep(0.8)
+        shop.place = bag_place(shop.look(), shop.geo) or shop.place
         shop.park()
         shop.a = shop.look()
         grid = bag_grid(shop.a, shop.geo)
@@ -1381,8 +1477,22 @@ def best_tab(entries, real, blocked=(), place=None, head=None, heads=None):
     return max((tabs[k] for k in named), key=share) if named else None
 
 
+def tab_by_items(entries, a, grid, place="stash"):
+    """best_tab() for mouse and keyboard, where the names lie in a bar that scrolls: the scanned tab most of whose items
+    are in their places, told by their pictures."""
+    tabs = {}
+    for e in entries:
+        if e.get("place", "shop") == place and all(max(c) < grid[3] for c in e["cells"]):
+            tabs.setdefault(e["tab"], []).append(e)
+    here = {t: len(in_place(g, a, grid)) for t, g in tabs.items()}
+    best = max((t for t in tabs if here[t] >= 0.5 * len(tabs[t])), key=here.get, default=None)
+    return tabs[best] if best is not None else None
+
+
 def head_code(a, geo, grid):
-    """The tab's name as a small black and white picture, in text form for the plan."""
+    """The tab's name as a small black and white picture, in text form for the plan. "" with mouse and keyboard: see tab_by_items()."""
+    if is_mouse(geo, grid):
+        return ""
     return base64.b64encode(np.packbits(header(a, geo, grid).mean(axis=2) > 110).tobytes()).decode()
 
 
@@ -1430,16 +1540,23 @@ def still_there(e, a, grid, least=0.7):
     return np.std(old) < 1 or np.corrcoef(old, now)[0, 1] > least
 
 
-def place_of(geo, grid):
-    """"shop" or "stash", by where the grid is."""
+def place_of(geo, grid, a=None):
+    """"shop" or "stash", by where the grid is. With mouse and keyboard the window's title in the picture `a` tells; "" if unreadable."""
+    if is_mouse(geo, grid):
+        return "stash" if mouse_place(geo, grid) == "stash_mouse" else mouse_title(a, geo)
     shop_x, stash_x = (geo.at(*REF[k])[0] for k in ("grid", "stash"))
     return "shop" if abs(grid[0] - shop_x) < abs(grid[0] - stash_x) else "stash"
 
 
 def header_box(geo, grid):
     # from the panel's fixed place: the grid is found a pixel to either side, depending on the items in it
-    x0, y0 = geo.at(*REF["grid" if place_of(geo, grid) == "shop" else "stash"])
     k = geo.k
+    if is_mouse(geo, grid):
+        x0, y0, x1, y1 = MOUSE_TABS
+        if mouse_place(geo, grid) == "low_mouse":  # both rows
+            y1 = MOUSE_ROW[3] + 2
+        return int(geo.left + x0 * k), int(geo.top + y0 * k), int(geo.left + x1 * k), int(geo.top + y1 * k)
+    x0, y0 = geo.at(*REF["grid" if place_of(geo, grid) == "shop" else "stash"])
     return int(x0 + 170 * k), int(y0 - 95 * k), int(x0 + 650 * k), int(y0 - 38 * k)
 
 
