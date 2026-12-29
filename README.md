@@ -30,6 +30,7 @@ alone; **Esc** stops at once.
 | **Scan inventory** | reads the inventory in seconds and marks what is only good for the vendor or the salvage bench |
 | **Scan tab** | reads the open tab of the stash or of Ange's shop; its prices are then looked up while you play |
 | **Scan all N tabs** | the same for the whole folder; open and unfold it first |
+| **Scan rewards** | reads a Ritual's rewards (*Favours*) with their cost: value on each one, the most for the tribute in green; mouse and keyboard only |
 | **Prices**, **Marks** | show or hide the results; they go off after 3 minutes |
 
 - **Expedition:** the *Runeshape Combinations* window shows the price of each reward by itself.

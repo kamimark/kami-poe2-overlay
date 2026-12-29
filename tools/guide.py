@@ -11,6 +11,7 @@ STEPS = {  # command of shop_drive.py: (title, steps)
     "stash": ("Scanning the open stash tab", ["Looking the tab over", "Reading the items", "Saving"]),
     "read": ("Reading Ange's shop", ["Reading the shop tabs", "Saving"]),
     "inventory": ("Scanning the inventory", ["Reading the items", "Sorting them"]),
+    "ritual": ("Scanning the Ritual's rewards", ["Reading the rewards", "Reading what they cost"]),
     "price": ("Setting prices in Ange's shop", ["Setting the new prices", "Saving"]),
 }
 

@@ -3,13 +3,14 @@
 
   stash or Ange's shop, above the tab's name: "Scan tab", "Scan all tabs" of the open folder, "Prices"
   inventory, below its grid: "Scan inventory", "Marks"
+  a Ritual's rewards, below their grid: "Scan rewards", "Prices"
   the Expedition's reward list: no button, the prices come by themselves (tools/rewards.py)
 
 "Prices" and "Marks" are off until pressed and go off by themselves after LASTS seconds. What they show is drawn once, when
 they are switched on or another tab comes up, and stays still: no redrawing while the user looks at it.
 
-  .venv/bin/python tools/game_buttons.py [--marks]     # --marks: the inventory was just scanned, show the result
-Prints "tab", "inventory" or "folder" for a pressed scan button, "window x y w h" for the game's place; everything else starts with "#".
+  .venv/bin/python tools/game_buttons.py [--marks | --rewards]     # the inventory or a Ritual was just scanned, show the result
+Prints "tab", "inventory", "ritual" or "folder" for a pressed scan button, "window x y w h" for the game's place; everything else starts with "#".
 """
 import copy, sys, time
 from pathlib import Path
@@ -28,6 +29,7 @@ ROW = (-317, 85)  # first button of the stash's row, as in shop_drive.REF; Ange'
 BELOW = 5.38      # the inventory's buttons, in cells below the grid's top; left and right of the gold
 MOUSE_ROW = (.7, 12.85)  # the stash's row with mouse and keyboard: under the grid, in cells from its corner
 MOUSE_GOLD = 2.1  # with mouse and keyboard the gold is on the left: both buttons go right of it, this many cells from the grid's left
+RITUAL_ROW, RITUAL_LINE = 10.32, 12.9  # the Ritual's buttons and the line with the best reward, in cells below the grid's top
 HIGH = 32
 SCAN, SHOW, SHOWN = "#c8a45c", "#8a8580", "#22c55e"
 
@@ -171,8 +173,11 @@ class Tab:
 class Screen:
     """Everything this draws over the game."""
 
-    def __init__(self, marks=False):
-        self.buttons = {n: Button() for n in ("tab", "folder", "prices", "inventory", "marks")}
+    def __init__(self, marks=False, rewards=False):
+        self.buttons = {n: Button() for n in ("tab", "folder", "prices", "inventory", "marks", "ritual", "rewards")}
+        self.rewards, self.altar, self.altar_since, self.altar_missed = Switch("rewards"), None, 0.0, 0
+        if rewards:
+            self.rewards.flip(True)
         self.prices, self.marks = Switch("prices"), Switch("marks")
         self.tab, self.bag, self.bag_missed = Tab(), None, 0
         self.bag_since, self.busy = 0.0, False
@@ -220,7 +225,48 @@ class Screen:
         self.place(("marks",), [("marks", f"Marks: {'on' if self.marks.on else 'off'}", SHOWN if self.marks.on else SHOW)] if items else [],
                    marks_x, y)
         self.draw_marks(a, items)
-        return bool(grid or folder or self.bag)
+        self.look_ritual(a, geo)
+        return bool(grid or folder or self.bag or self.altar)
+
+    def look_ritual(self, a, geo):
+        found = drive.ritual_grid(a, geo)
+        self.altar_missed = 0 if found else self.altar_missed + 1
+        if found and not self.altar:
+            self.altar, self.altar_since = found, time.monotonic()
+        elif self.altar_missed > 1:  # one look may fail: a tooltip hides the lines
+            self.altar = None
+        if self.altar and drive.ritual_covered(a, self.altar):
+            self.altar = None
+        plan = (sp.load(sp.PLAN, None) or {"items": []}) if self.altar else {"items": []}
+        items = [e for e in plan["items"] if e.get("place") == "ritual"]
+        x, y = (self.altar[0] + round(1.2 * self.altar[2]), round(self.altar[1] + RITUAL_ROW * self.altar[2])) if self.altar else (0, 0)
+        row = [("ritual", "Scan rewards", SCAN)] if self.altar else []
+        if items:
+            row.append(("rewards", f"Prices: {'on' if self.rewards.on else 'off'}", SHOWN if self.rewards.on else SHOW))
+        self.place(("ritual", "rewards"), row, x, y)
+        self.draw_rewards(a, items)
+
+    def draw_rewards(self, a, items):
+        """Drawn again when a price has come in, unlike the others: the user waits for it."""
+        s = self.rewards
+        if not s.on or not self.altar:
+            s.hide()
+            return
+        if not items:
+            return
+        drive.GEAR.look([e["text"] for e in items])
+        key = [(e["cells"], e["value"], e["verdict"], bool(drive.GEAR.mark(e["text"]))) for e in items]
+        if s.drawn == key or not self.ready(s, self.altar_since):
+            return
+        local = (0, 0, self.altar[2], drive.N)
+        here = drawable(items, drive.bag_view(a, self.altar, drive.RITUAL_ROWS), local)
+        left = sum(not e["verdict"] for e in here)
+        best = max((e for e in here if drive.per_tribute(e)), key=drive.per_tribute, default=None)
+        text = "; ".join(t for t in (
+            best and f"Most for the tribute: {best['title']}, {drive.worth(best['value'])} for {best['tribute']:,}",
+            left and f"{left} still being looked up",
+            not here and "These rewards aren't scanned yet: press Scan rewards") if t)
+        s.draw(key, self.altar, drive.ritual_tags(here), text, (self.altar[0], self.altar[1] + round(RITUAL_LINE * self.altar[2])))
 
     def place(self, names, row, x, y):
         shown = {n for n, *_ in row}
@@ -270,8 +316,9 @@ class Screen:
             b.hide()
         self.prices.hide()
         self.marks.hide()
+        self.rewards.hide()
         self.tab.close()
-        self.bag = None
+        self.bag = self.altar = None
 
     def wait(self, seconds):
         """Wait for a press; True when there was one."""
@@ -293,6 +340,8 @@ class Screen:
                 self.tab.close()  # what the plan says now
         elif name == "marks":
             self.marks.flip()
+        elif name == "rewards":
+            self.rewards.flip()
         elif not self.busy and self.buttons[name].shown[3] == SCAN:
             self.busy = True  # the window ends this process and starts the scan
             x, y, *_ = self.buttons[name].shown
@@ -318,7 +367,7 @@ def anything(geo):
 def main():
     game.setup()
     drive.FAST = True
-    screen, geo, open_ = Screen("--marks" in sys.argv), None, True
+    screen, geo, open_ = Screen("--marks" in sys.argv, "--rewards" in sys.argv), None, True
     checked, prices = 0, rewards.Rewards()
     say("ready")
     while True:

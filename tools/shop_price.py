@@ -598,7 +598,7 @@ def settle(entry, rate):
         entry["amount"], entry["currency"] = target(ask, note, rate)
         now = note[0] * rate[note[1]] if note and note[1] in rate else None
         new = entry["amount"] * rate[entry["currency"]]
-        entry["todo"] = now is None or abs(now - new) > SAME_PRICE * new
+        entry["todo"] = entry.get("place") != "ritual" and (now is None or abs(now - new) > SAME_PRICE * new)
 
 
 def salvage(entry):
@@ -837,8 +837,10 @@ def run(say=print):
         return done
 
     # junk last, each kind from its highest total down: one that doesn't sell settles all below it
+    # the Ritual's rewards first: the user stands in front of them
     waiting = sorted((e for e in plan["items"] if not e.get("verdict") or e["verdict"] == "ERROR"),
-                     key=lambda e: (1, junk[id(e)][0], -sum(junk[id(e)][1].values())) if id(e) in junk else (0, "", 0))
+                     key=lambda e: (e.get("place") != "ritual",
+                                    *((1, junk[id(e)][0], -sum(junk[id(e)][1].values())) if id(e) in junk else (0, "", 0))))
     import gems
 
     def runic(**only):

@@ -35,11 +35,12 @@ PLAYED = "The one I play"  # first in the list of characters
 ACTIVE = "The plan active in the game"  # first in the list of build plans
 AUTO_GET = 300  # seconds between two downloads of the character that nobody asked for
 NO_BUTTONS = sp.SHOP / "no_buttons.json"  # true: none in the game
-PRESSED = {"tab": "stash", "inventory": "inventory", "folder": "folder"}  # what tools/game_buttons.py prints: job
+PRESSED = {"tab": "stash", "inventory": "inventory", "folder": "folder", "ritual": "ritual"}  # what tools/game_buttons.py prints: job
 JOBS = {  # job: (command, status line)
     "folder": ([PY, "-u", ROOT / "tools/shop_drive.py", "folder"], "Reading the open folder"),
     "stash": ([PY, "-u", ROOT / "tools/shop_drive.py", "stash"], "Reading the stash tab"),
     "inventory": ([PY, "-u", ROOT / "tools/shop_drive.py", "inventory"], "Reading the inventory"),
+    "ritual": ([PY, "-u", ROOT / "tools/shop_drive.py", "ritual"], "Reading the Ritual's rewards"),
     "read": ([PY, "-u", ROOT / "tools/shop_drive.py", "read"], "Reading the shop"),
     "price": ([PY, "-u", ROOT / "tools/shop_drive.py", "price"], "Setting prices"),
     "one": ([PY, "-u", ROOT / "tools/shop_drive.py", "price", "--one"], "Setting one price"),
@@ -68,7 +69,7 @@ class Panel:
         self.gear = upgrade.Gear(lambda m: print(m, flush=True))
         self.halted, self.asked_gems = False, 0.0  # the user stopped the search, or it failed; last look for gems without a price
         self.place = None  # the game's x, y, width, height
-        self.marks = False  # the inventory was just scanned: show its marks
+        self.marks = []  # the inventory or a Ritual was just scanned: the option for the buttons that shows the result
         self.line, self.stamp, self.offset = "", None, 0
         self.status = tk.StringVar(value="Open a stash tab or Ange's shop in the game, then press the matching button.")
         self.counts = tk.StringVar()
@@ -303,8 +304,8 @@ class Panel:
             return
         LOG.parent.mkdir(parents=True, exist_ok=True)
         with open(LOG.with_name("buttons.log"), "a") as log:
-            self.game = desk.child([PY, "-u", ROOT / "tools/game_buttons.py", *["--marks"] * self.marks], stdout=subprocess.PIPE, stderr=log)
-        self.marks, self.started = False, time.time()
+            self.game = desk.child([PY, "-u", ROOT / "tools/game_buttons.py", *self.marks], stdout=subprocess.PIPE, stderr=log)
+        self.marks, self.started = [], time.time()
         self.presses = desk.Lines(self.game.stdout)
         self.listen()
 
@@ -402,7 +403,7 @@ class Panel:
         job, self.proc, self.job = self.job, None, None
         self.log.close()
         self.refresh(force=True)
-        self.marks = job == "inventory" and not code
+        self.marks = [] if code else {"inventory": ["--marks"], "ritual": ["--rewards"]}.get(job, [])
         self.game_on()
         self.halted = job == "stopped" or bool(code)
         if job == "stopped":
@@ -412,7 +413,7 @@ class Panel:
             text = self.line.removeprefix("STOP ") if self.line.startswith("STOP ") else f"Failed, see the log: {self.line}"
             self.status.set(text)
             self.popup("Stopped: you can play again", text, bad="Stopped with Esc" not in text)
-        elif job == "inventory":
+        elif job in ("inventory", "ritual"):
             self.status.set(self.line)  # the marks say it all: no popup over the game
         elif job in ("read", "stash", "folder"):
             self.popup("Done: you can play again", f"{self.line}\nPrices are being looked up; press Prices above the tab to see them.",
@@ -465,15 +466,18 @@ class Panel:
         self.tree.delete(*self.tree.get_children())
         for i, e in enumerate(items):
             in_stash = e.get("place") == "stash"
-            note = f"{e['note'][0]} {e['note'][1]}" if e["note"] else "-" if in_stash else "not priced"
+            note = f"{e['note'][0]} {e['note'][1]}" if e["note"] else f"{e['tribute']} tribute" if e.get("tribute") else (
+                "-" if in_stash or e.get("place") == "ritual" else "not priced")
             build = marks[e["text"]]
             fate = "SALVAGE" if sp.salvage(e) else e["verdict"]
             new = {"PRICE": f"{e['amount']} {e['currency']}" + ("" if e["todo"] or e["result"] else " (keep)"),
                    "VENDOR": "vendor", "CHECK": "check by hand", "BASE": "white base", "ERROR": "search failed",
                    "SALVAGE": "salvage"}.get(fate, "…")
+            if e.get("place") == "ritual" and e["value"] is not None:  # not the user's yet: what it is worth, whatever that is
+                new = f"{e['value']:.3g} exalted"
             self.tree.insert("", "end", iid=str(i), tags=("BUILD" if build else fate or "",),
                              values=(e.get("label") if in_stash and e.get("label") else
-                                     f"{'stash' if in_stash else 'shop'} {e['tab'] + 1}", (build[0] + "  " if build else "") + e["title"], note, new,
+                                     "ritual" if e.get("place") == "ritual" else f"{'stash' if in_stash else 'shop'} {e['tab'] + 1}", (build[0] + "  " if build else "") + e["title"], note, new,
                                      e["result"], build[1] if build else e["why"]))
         self.tree.yview_moveto(top)
 
