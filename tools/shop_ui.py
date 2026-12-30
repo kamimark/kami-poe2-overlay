@@ -493,12 +493,13 @@ class Panel:
         if n("stash", lambda e: True):
             parts.append(f"Stash: {n('stash', lambda e: e['verdict'] == 'PRICE')} worth listing, "
                          f"{n('stash', vendor)} for the vendor, {n('stash', sp.salvage)} to salvage")
-        if n_build := sum(bool(marks[e["text"]]) for e in items):
+        own = [e for e in items if e.get("place") != "ritual"]
+        if n_build := sum(bool(marks[e["text"]]) for e in own):
             parts.append(f"{n_build} for your character")
         if items and (note := self.gear.note()):
             parts.append(note)
         if items:
-            parts.append(f"{sum(e['verdict'] in ('CHECK', 'ERROR') for e in items)} to check by hand")
+            parts.append(f"{sum(e['verdict'] in ('CHECK', 'ERROR') for e in own)} to check by hand")
         if left := sum(not e["verdict"] for e in items):
             parts.append(f"{left} still to look up")
         self.counts.set("   |   ".join(parts))
@@ -519,7 +520,7 @@ class Panel:
         text = text.strip().lower()
         if text.isdigit() and int(text) > 0:
             e.update(verdict="PRICE", value=float(text), why="set by hand", result="", amount=int(text),
-                     currency="exalted", todo=e["note"] != [int(text), "exalted"])
+                     currency="exalted", todo=e.get("place") != "ritual" and e["note"] != [int(text), "exalted"])
         elif text in ("v", ""):
             e.update(verdict="VENDOR" if text else "CHECK", why="set by hand", result="", amount=None, currency=None,
                      todo=False)

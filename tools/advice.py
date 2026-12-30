@@ -133,7 +133,7 @@ def advise(name=None):
     items = (sp.load(sp.PLAN, None) or {"items": []})["items"]
     marks.look([])
     owned = [(f"{e['title']} ({e.get('label') or e.get('place', 'shop') + ' ' + str(e['tab'] + 1)})", marks.known[k]) for e in items
-             if marks.mark(e["text"]) and (k := sp.key_of(e["text"])) in marks.known]
+             if e.get("place") != "ritual" and marks.mark(e["text"]) and (k := sp.key_of(e["text"])) in marks.known]
     rows = passive_rows(answer, stages) + gem_rows(answer) + gear_rows(build, stages[0], owned)
     rows.sort(key=lambda r: -r["score"])
     first, notes = answer[0]["passives"], []

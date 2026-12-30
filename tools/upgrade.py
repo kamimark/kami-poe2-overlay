@@ -230,7 +230,7 @@ def main():
     rows = [(e, gear.known.get(sp.key_of(e["text"]))) for e in items]
     for e, j in sorted((r for r in rows if r[1]), key=lambda r: -r[1]["score"]):
         if "--all" in sys.argv or gear.mark(e["text"]):
-            print(f"{(gear.mark(e['text']) or ('-',))[0]:13} {j['score']:+6.1f}  {e.get('label') or 'shop ' + str(e['tab'] + 1)}: {e['title']}: {j['why']}")
+            print(f"{(gear.mark(e['text']) or ('-',))[0]:13} {j['score']:+6.1f}  {e.get('label') or e.get('place', 'shop') + ' ' + str(e['tab'] + 1)}: {e['title']}: {j['why']}")
 
 
 if __name__ == "__main__":
