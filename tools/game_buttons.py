@@ -176,6 +176,7 @@ class Screen:
     def __init__(self, marks=False, rewards=False):
         self.buttons = {n: Button() for n in ("tab", "folder", "prices", "inventory", "marks", "ritual", "rewards")}
         self.rewards, self.altar, self.altar_since, self.altar_missed = Switch("rewards"), None, 0.0, 0
+        self.gone = self.gone_seen = frozenset(), False  # drive.replaced(): for good, and at the last look
         if rewards:
             self.rewards.flip(True)
         self.prices, self.marks = Switch("prices"), Switch("marks")
@@ -229,7 +230,7 @@ class Screen:
         return bool(grid or folder or self.bag or self.altar)
 
     def look_ritual(self, a, geo):
-        found = drive.ritual_grid(a, geo)
+        found = None if self.tab.grid else drive.ritual_grid(a, geo)  # at 16:9 the lines of a quad tab fit, too
         self.altar_missed = 0 if found else self.altar_missed + 1
         if found and not self.altar:
             self.altar, self.altar_since = found, time.monotonic()
@@ -247,7 +248,7 @@ class Screen:
         self.draw_rewards(a, items)
 
     def draw_rewards(self, a, items):
-        """Drawn again when a price has come in, unlike the others: the user waits for it."""
+        """Drawn again when a price has come in, unlike the others, as the user waits for it, and when rewards were bought or rerolled."""
         s = self.rewards
         if not s.on or not self.altar:
             s.hide()
@@ -255,17 +256,22 @@ class Screen:
         if not items:
             return
         drive.GEAR.look([e["text"] for e in items])
-        key = [(e["cells"], e["value"], e["verdict"], bool(drive.GEAR.mark(e["text"]))) for e in items]
+        seen = drive.replaced(items, a, self.altar)
+        if seen:
+            if seen == self.gone_seen:  # twice the same: not just a tooltip on its way
+                self.gone = seen
+            self.gone_seen = seen
+        gone, other = self.gone
+        key = [(e["text"], e["cells"], e["value"], e["verdict"], bool(drive.GEAR.mark(e["text"])), i in gone) for i, e in enumerate(items)] + [other]
         if s.drawn == key or not self.ready(s, self.altar_since):
             return
-        local = (0, 0, self.altar[2], drive.N)
-        here = drawable(items, drive.bag_view(a, self.altar, drive.RITUAL_ROWS), local)
+        here = [e for i, e in enumerate(items) if i not in gone]
         left = sum(not e["verdict"] for e in here)
         best = max((e for e in here if drive.per_tribute(e)), key=drive.per_tribute, default=None)
         text = "; ".join(t for t in (
             best and f"Most for the tribute: {best['title']}, {drive.worth(best['value'])} for {best['tribute']:,}",
             left and f"{left} still being looked up",
-            not here and "These rewards aren't scanned yet: press Scan rewards") if t)
+            (not here or other) and "New rewards: press Scan rewards") if t)
         s.draw(key, self.altar, drive.ritual_tags(here), text, (self.altar[0], self.altar[1] + round(RITUAL_LINE * self.altar[2])))
 
     def place(self, names, row, x, y):

@@ -729,11 +729,17 @@ def same_tab(old, keys, head, heads, folder):
     return max((t for t in groups if fits(t)), key=lambda t: len(groups[t] & keys), default=None)
 
 
+def apart(items):
+    """(a Ritual's rewards, the user's own items) of the plan: a reward is not theirs yet, so it can't have moved to a tab."""
+    return [e for e in items if e.get("place") == "ritual"], [e for e in items if e.get("place") != "ritual"]
+
+
 def merge_stash(old, texts, head=None, heads=None, folder=""):
     """(items, tab, moved): the plan's items with a freshly read stash tab ([(text, cells, looks)]) in it. An earlier scan
     of the tab is replaced and passes on its folder and label. What is new in the tab and was in another one or the shop
     has moved here: it leaves its old place."""
     from collections import Counter
+    offered, old = apart(old)
     keys = [sp.key_of(t) for t, *_ in texts]
     tab = same_tab(old, set(keys), head, heads, folder)
     mine = [e for e in old if e.get("place") == "stash" and e["tab"] == tab]
@@ -749,7 +755,7 @@ def merge_stash(old, texts, head=None, heads=None, folder=""):
         if came[k := sp.key_of(e["text"])] > 0:
             came[k] -= 1
             gone.add(id(e))
-    return ([e for e in rest if id(e) not in gone]
+    return (offered + [e for e in rest if id(e) not in gone]
             + [{**entry("stash", tab, where, text, *more), **known} for text, where, *more in texts], tab, len(gone))
 
 
@@ -775,6 +781,7 @@ def merge_shop(old, fresh, tab):
     """The plan's items after a scan of one shop tab: it replaces what the plan had for that tab, and the items that moved
     here from elsewhere. A stash tab that was mostly these items goes too: before 2026-12-26 such a scan was filed as a stash tab."""
     from collections import Counter
+    offered, old = apart(old)
     here = lambda e: e.get("place", "shop") == "shop" and e["tab"] == tab  # noqa: E731
     new, stash = Counter(sp.key_of(e["text"]) for e in fresh), {}
     for e in old:
@@ -790,7 +797,7 @@ def merge_shop(old, fresh, tab):
             came[k] -= 1
         else:
             kept.append(e)
-    return fresh + kept
+    return fresh + kept + offered
 
 
 def one_shop_tab(shop, tab):
@@ -1130,6 +1137,24 @@ def ritual_grid(a, geo):
     return found[1] if found else None
 
 
+def replaced(items, a, grid):
+    """(numbers of the rewards that are no longer in their place: bought, or others after a reroll; does an item lie where none of the
+    rest is?). None while one is under the cursor, which turns its ground green: tooltips let the items behind them shine through, so
+    that they look like others."""
+    view, local = bag_view(a, grid, RITUAL_ROWS), (0, 0, grid[2], N)
+    k = max(3, round(grid[2]) // 8)
+    for r in range(RITUAL_ROWS):
+        for c in range(N):
+            x, y, s = cell_box(local, c, r)
+            corners = [view[v:v + k, u:u + k].reshape(-1, 3).mean(0) for u in (x + 5, x + s - 5 - k) for v in (y + 5, y + s - 5 - k)]
+            if sum(m[1] >= 18 and m[1] > 1.5 * max(m[0], m[2]) for m in corners) >= 2:
+                return None
+    left = {id(e) for e in in_place(items, view, local)}
+    known = {tuple(c) for e in items if id(e) in left for c in e["cells"]}
+    other = any((c, r) not in known and item_background(view, local, c, r) for c in range(N) for r in range(RITUAL_ROWS))
+    return frozenset(i for i, e in enumerate(items) if id(e) not in left), other
+
+
 def ritual_covered(a, grid):
     """Does another window lie over the Favours? Compared above the grid, at the bar with the tribute, where nothing is drawn."""
     x, y, s, _ = grid
@@ -1160,11 +1185,12 @@ def ritual(say):
     os.environ["OMP_THREAD_LIMIT"] = "1"  # several tesseracts at once: one core each
     shop = Shop(say, "ritual")
     grid = ritual_grid(shop.a, shop.geo)
-    if not grid:
+    if not grid or shop_grid(shop.a, shop.geo):  # at 16:9 the lines of a quad tab fit, too
         raise Stop(f"The Ritual's rewards (Favours) are not on screen, or in the controller's layout, which this can't read yet "
                    f"(screenshot kept in {keep_shot()})")
     played = league()
-    with ThreadPoolExecutor(5) as pool:
+    pool = ThreadPoolExecutor(5)
+    try:
         table, costs = pool.submit(currency.prices, played), {}
 
         def seen(text, cell, wait=0.12):
@@ -1183,6 +1209,8 @@ def ritual(say):
         if not found:
             raise Stop("No rewards read in the Ritual's window")
         table, costs = table.result(), {cell: cost.result() for cell, cost in costs.items()}
+    finally:  # after Esc, nothing that still waits is begun
+        pool.shutdown(wait=False, cancel_futures=True)
     fresh = []
     for text, where, looks in found:
         e = {**entry("ritual", 0, where, text, looks), "tribute": next((v for q, v in costs.items() if q in where), None)}
@@ -1211,7 +1239,7 @@ def ritual_tags(items):
         elif e["value"] is not None:
             out.append((e["cells"], "#4ade80" if best and per_tribute(e) == best else "#fbbf24", worth(e["value"])))
         else:
-            out.append((e["cells"], "#a8a29e", "?" if e["verdict"] else "…"))
+            out.append((e["cells"], "#a8a29e", "…" if not e["verdict"] else "vendor" if e["verdict"] == "VENDOR" else "?"))
     return out
 
 
